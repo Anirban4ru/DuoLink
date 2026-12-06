@@ -14,6 +14,7 @@
 | **Static analysis** | `cd app; flutter analyze --fatal-infos` | **PASS** (`exit 0`) | `Analyzing app... No issues found! (ran in 76.9s)` |
 | **Randomized unit, Drift & widget tests** | `cd app; flutter test --test-randomize-ordering-seed random --reporter expanded` | **PASS** (`exit 0`) | `Shuffling test order with --test-randomize-ordering-seed=726002120` — `00:07 +34: All tests passed!` |
 | **Static hygiene & secret grep scan** | PowerShell `Select-String` across `app/lib/**/*.dart` and `app/android/app/src/**` | **PASS** (`exit 0`) | `clamped=0` (`withClampedTextScaling\|textScaleFactor`), `secrets=0` (`service_role\|BEGIN [A-Z ]*PRIVATE KEY`), `raw_colors=0` (`Color(0x\|Colors.(white\|black\|red\|green\|blue\|grey)` outside `lib/design_system/`) |
+| **Android release split-ABI APK build (R8 + obfuscated)** | `cd app; flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols/0.1.0+1` | **PASS** (`exit 0`) | After fixing Gradle wrapper (`8.14.3`) and Play Core deferred-component `-dontwarn` rules in [`proguard-rules.pro`](../app/android/app/proguard-rules.pro): built `app-armeabi-v7a-release.apk` (`32,572,232` bytes / `31.1 MB`), `app-arm64-v8a-release.apk` (`42,354,898` bytes / `40.4 MB`), `app-x86_64-release.apk` (`48,679,115` bytes / `46.4 MB`) + `.symbols` (`app.android-arm.symbols` `3,044,540` B, `app.android-arm64.symbols` `3,559,056` B, `app.android-x64.symbols` `3,560,232` B). *(Debug-signed test build prior to live `dart_defines.json`, `google-services.json`, and `key.properties`.)* |
 
 ### Passing Test Suites Included in the 34 Cases
 
@@ -29,14 +30,13 @@
 
 ---
 
-## 2. Checks In Progress, Not Run, or Environment-Blocked
+## 2. Checks Not Run or Environment-Blocked
 
-These checks were **not** skipped silently; they could not complete in full on the host workstation without external cloud services, Docker, or physical Android phones:
+These checks were **not** skipped silently; they could not execute yet without external cloud deployment, Docker, or physical Android phones:
 
 | Check | Status | Exact Observed State / Blocker |
 |---|---|---|
-| **Android release split-ABI build** (`cd app; flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols/0.1.0+1`) | **IN PROGRESS AT COMMIT TIME** | Previous `gradle-9.7.1` wrapper failed on AGP `8.11.1` (`InternalProblems` removed in Gradle 9.6.0); updated [`gradle-wrapper.properties`](../app/android/gradle/wrapper/gradle-wrapper.properties) to cached `gradle-8.14.3-bin.zip`. Flutter AOT (`aot_android_asset_bundle`, `android_aot_release` for `arm64`, `arm`, `x64`) succeeded (`build succeeded.`); Gradle dependency resolution across AndroidX plugin subprojects was actively completing in background task `task-946` when this initial GitHub push was committed. CI also executes `flutter build apk --debug` on Linux via [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). |
-| **Supabase RLS policy tests** (`supabase/tests/rls_policy_test.sql`) | **BLOCKED (NOT RUN)** | Local Docker Desktop daemon (`dockerDesktopLinuxEngine`) was not running, and no live DuoLink Supabase project had been linked yet. |
-| **Supabase Edge Functions TypeScript runtime / deploy verification** (`supabase/functions/*`) | **NOT RUN LOCALLY** | Authored and code-aligned (`notify-incoming-call` fixed to include `caller_id` in FCM data payload matching `FcmGateway`), not executed locally without Docker/Deno or a provisioned Supabase project. |
-| **Two-device physical Android call & impairment matrix** (`docs/testing-checklist.md` Tier 5) | **BLOCKED (NOT RUN)** | `adb devices` reported 0 attached devices and `emulator -list-avds` reported 0 AVDs; also awaits live Supabase, Cloudflare Calls TURN, Firebase `google-services.json`, and Android SDK license acceptance (`flutter doctor --android-licenses`). |
+| **Supabase RLS policy tests** (`supabase/tests/rls_policy_test.sql`) | **BLOCKED (NOT RUN)** | Local Docker Desktop daemon (`dockerDesktopLinuxEngine`) was not running. Remote project `kigdrctgconahsxexuqy` requires the owner account's Supabase access token (`sbp_...`) to push migrations. |
+| **Supabase Edge Functions runtime / deploy verification** (`supabase/functions/*`) | **NOT RUN / NOT DEPLOYED YET** | Authored and code-aligned (`notify-incoming-call` fixed to include `caller_id` in FCM data payload matching `FcmGateway`); awaiting owner Supabase access token (`sbp_...`) + TURN/FCM secrets for live deployment. |
+| **Two-device physical Android call & impairment matrix** (`docs/testing-checklist.md` Tier 5) | **BLOCKED (NOT RUN)** | `adb devices` reported 0 attached devices and `emulator -list-avds` reported 0 AVDs; also awaits live migrated Supabase backend, Cloudflare Calls TURN secrets, Firebase `google-services.json` + FCM secret, and release keystore signing. |
 | **Milestone M8 (Client-side text E2EE / `libsignal`)** | **DEFERRED BY DESIGN** | Intentionally excluded from MVP until core reliability and M8 cryptographic audit criteria pass (documented truthfully in-app on `EncryptionDisclosureScreen` and in `docs/known-limitations.md`). |
