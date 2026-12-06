@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flutter_verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.38.7"
+          cache: true
+      - name: Install host SQLite for Drift unit tests
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev sqlite3
+      - name: Fetch dependencies
+        run: flutter pub get
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Static analysis
+        run: flutter analyze --fatal-infos
+      - name: Run randomized test suite
+        run: flutter test --test-randomize-ordering-seed random --reporter expanded
+      - name: Static hygiene & secret/clamping checks
+        working-directory: .
+        run: |
+          ! grep -rnE "withClampedTextScaling|textScaleFactor" app/lib/
+          ! grep -rnE "service_role|BEGIN [A-Z ]*PRIVATE KEY" app/lib/ app/android/
+          ! grep -rnE "Color\(0x|Colors\.(white|black|red|green|blue|grey)" app/lib/ --exclude-dir=design_system
+
+  android_build_check:
+    runs-on: ubuntu-24.04
+    needs: flutter_verify
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.38.7"
+          cache: true
+      - run: flutter pub get
+      - name: Verify debug APK builds
+        run: flutter build apk --debug
